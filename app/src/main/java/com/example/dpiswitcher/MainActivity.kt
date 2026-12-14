@@ -303,3 +303,67 @@ class MainActivity : AppCompatActivity() {
                     (videoPos[0] - hostPos[0]).toFloat(),
                     (videoPos[1] - hostPos[1]).toFloat()
                 )
+                val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                shader.setLocalMatrix(matrix)
+                blurPaint.shader = shader
+                canvas.drawRoundRect(rect, radius, radius, blurPaint)
+            }
+            canvas.drawRoundRect(rect, radius, radius, tintPaint)
+            rect.inset(edgePaint.strokeWidth / 2, edgePaint.strokeWidth / 2)
+            canvas.drawRoundRect(rect, radius, radius, edgePaint)
+        }
+
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    // ---------- Ubah DPI ----------
+
+    private fun applyDpi(key: String, input: EditText) {
+        val value = input.text.toString().toIntOrNull()
+        if (value == null || value !in 120..800) {
+            toast("Isi DPI antara 120 - 800")
+            return
+        }
+        prefs.edit().putInt(key, value).apply()
+        runCatching { setDensity(value) }
+            .onSuccess { toast("DPI diubah ke $value") }
+            .onFailure { toast("Gagal: izin WRITE_SECURE_SETTINGS belum diberikan?") }
+    }
+
+    private fun resetDpi() {
+        runCatching { resetDensity() }
+            .onSuccess { toast("DPI direset") }
+            .onFailure { toast("Gagal reset") }
+    }
+
+    private fun serviceWindowManager(): Any {
+        val sm = Class.forName("android.os.ServiceManager")
+        val binder = sm.getMethod("getService", String::class.java)
+            .invoke(null, "window") as IBinder
+        val stub = Class.forName("android.view.IWindowManager\$Stub")
+        return stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+    }
+
+    private fun userId() = Process.myUid() / 100000
+
+    private fun setDensity(dpi: Int) {
+        val m = Class.forName("android.view.IWindowManager").getMethod(
+            "setForcedDisplayDensityForUser",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType
+        )
+        m.invoke(serviceWindowManager(), 0, dpi, userId())
+    }
+
+    private fun resetDensity() {
+        val m = Class.forName("android.view.IWindowManager").getMethod(
+            "clearForcedDisplayDensityForUser",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType
+        )
+        m.invoke(serviceWindowManager(), 0, userId())
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
